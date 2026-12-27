@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>New Tab</title>
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- The background image, on its own fixed layer so scrolling doesn't repaint it. -->
+  <div id="bgLayer" class="bg-layer" aria-hidden="true"></div>
+  <!-- A blurred, dimmed copy of the background that fades in as you scroll down to the news. -->
+  <div id="bgBlur" class="bg-layer bg-blur" aria-hidden="true"></div>
+  <!-- While the top row is docked, this strip behind it shows copies of the two layers above, so it hides
+       what scrolls under the row and still looks like the background there, blurred or not. -->
+  <div id="bgDock" class="bg-dock" aria-hidden="true">
+    <div id="bgDockImg" class="bg-layer"></div>
+    <div id="bgDockBlur" class="bg-layer bg-blur"></div>
+  </div>
+  <header class="top">
+    <!-- Click the time to switch between the clock, a countdown timer, a stopwatch and an alarm clock. -->
+    <div id="clock" class="clock" hidden>
+      <button id="clockFace" class="clock-face" type="button" title="Click to switch between clock, timer, stopwatch and alarm"></button>
+      <div id="clockList" class="clock-list" hidden></div>
+      <div id="clockPanel" class="clock-panel" hidden>
+        <span id="clockLabel" class="clock-label"></span>
+        <div class="clock-controls">
+          <button type="button" id="clockGo" class="news-btn clock-btn">Start</button>
+          <button type="button" id="clockReset" class="news-btn clock-btn">Reset</button>
+          <button type="button" id="clockStop" class="news-btn clock-btn clock-stop" hidden>Stop alarm</button>
+          <button type="button" id="clockSnooze" class="news-btn clock-btn" hidden>Snooze 10 min</button>
+          <button type="button" id="clockSetBtn" class="news-btn clock-btn" title="Set the timer's length or the alarm time">Set</button>
+        </div>
+      </div>
+      <form id="clockSet" class="clock-set" hidden>
+        <div id="clockPresets" class="clock-presets"></div>
+        <div class="clock-custom">
+          <input id="clockSetInput" type="text" inputmode="numeric" placeholder="25 or 1:30:00" aria-label="Timer length: minutes, m:ss or h:mm:ss" autocomplete="off">
+          <button type="submit" class="news-btn clock-btn">Set</button>
+        </div>
+        <p id="clockSetErr" class="clock-err" hidden>Enter minutes (25), m:ss (2:30) or h:mm:ss (1:30:00).</p>
+      </form>
+      <form id="alarmSet" class="clock-set" hidden>
+        <div class="clock-custom">
+          <input id="alarmTime" type="time" required aria-label="Alarm time">
+          <button type="submit" class="news-btn clock-btn">Set alarm</button>
+        </div>
+        <label class="check clock-daily"><input id="alarmDaily" type="checkbox"> Every day</label>
+      </form>
+    </div>
+    <a id="weather" class="weather" hidden></a>
+  </header>
+
+  <div id="searchBox" class="search-box">
+  <div id="engineTabs" class="engine-tabs" role="tablist" aria-label="Search engine" hidden></div>
+  <form id="search" autocomplete="off" role="search">
+    <span id="searchGlass" class="search-glass" aria-hidden="true" hidden>
+      <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l5.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </span>
+    <div id="engineWrap" class="engine-wrap">
+      <button type="button" id="engineBtn" aria-haspopup="listbox" aria-expanded="false" title="Choose search engine">
+        <span id="engineIcon" class="engine-icon"></span>
+        <svg class="caret" viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+      <ul id="engineMenu" role="listbox" hidden></ul>
+    </div>
+    <input id="q" type="text" name="q" placeholder="Search" aria-label="Search" spellcheck="false" autofocus
+           role="combobox" aria-autocomplete="list" aria-controls="suggest" aria-expanded="false">
+  </form>
+  <ul id="suggest" role="listbox" aria-label="Suggestions" hidden></ul>
+  </div>
+
+  <main>
+    <div id="grid" class="grid" aria-label="Shortcuts"></div>
+
+    <section id="docs" class="docs" aria-label="Google Docs" hidden>
+      <div class="docs-head">
+        <h2>Google Docs</h2>
+        <span id="docsStatus" class="news-status"></span>
+      </div>
+      <ul id="docsList" class="docs-list"></ul>
+    </section>
+  </main>
+  <section id="news" class="news" aria-label="News" hidden>
+    <div class="news-head">
+      <h2>News</h2>
+      <span id="newsStatus" class="news-status"></span>
+      <span class="spacer"></span>
+      <button type="button" id="newsRefresh" class="news-btn" title="Check for new articles">Refresh</button>
+      <button type="button" id="newsEdit" class="news-btn" title="Choose news sources">Sources</button>
+    </div>
+    <div id="newsList" class="news-list"></div>
+    <div id="newsMore" class="news-more" aria-hidden="true"></div>
+    <details id="newsRead" class="news-read" hidden>
+      <summary>Read stories <span id="newsReadCount"></span></summary>
+      <ul id="newsReadList" class="news-read-list"></ul>
+      <button type="button" id="newsReadClear" class="news-btn">Clear read history</button>
+    </details>
+  </section>
+
+  <button id="newsHint" class="news-hint" type="button" hidden>News
+    <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+  </button>
+
+  <!-- One-time tip for new installs: points at the browser's own footer under the page, which the page can't hide. -->
+  <div id="footerTip" class="footer-tip" role="note" hidden>
+    <div class="footer-tip-card">
+      <p><strong>Want more room?</strong> Right-click the bar below this page and choose <em>Hide footer on New Tab page</em>.</p>
+      <button id="footerTipOk" class="btn primary" type="button">Got it</button>
+    </div>
+    <svg class="footer-tip-arrow" viewBox="0 0 24 32" width="22" height="30" aria-hidden="true"><path d="M12 2v26M4 20l8 8 8-8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </div>
+
+  <!-- Darkens and softly blurs the page behind the search box while you search; clicking it ends the search. -->
+  <div id="dim" class="dim" aria-hidden="true"></div>
+
+  <button id="settingsBtn" class="fab" aria-label="Settings" title="Settings">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+  </button>
+
+  <!-- Shortcut editor -->
+  <dialog id="editor">
+    <form id="editorForm" method="dialog">
+      <h2 id="editorTitle">Edit shortcut</h2>
+      <div class="ed-body">
+        <div class="ed-fields">
+          <label class="field">Title<input id="edTitle" type="text"></label>
+          <label class="field">URL<input id="edUrl" type="text" required placeholder="https://example.com or 192.168.1.1"></label>
+          <label class="check"><input id="edReuse" type="checkbox"> If it's already open in a tab, switch to that tab</label>
+          <label class="check" id="edCloseSelfWrap" hidden><input id="edCloseSelf" type="checkbox"> Then close Square One</label>
+          <label class="field" id="edCatWrap" hidden>Category<select id="edCat"></select></label>
+          <fieldset class="icon-choice">
+            <legend>Icon</legend>
+            <label><input type="radio" name="edIcon" value="auto" checked> Website icon</label>
+            <label><input type="radio" name="edIcon" value="letter"> Letter</label>
+            <label><input type="radio" name="edIcon" value="image"> Custom image</label>
+          </fieldset>
+          <button type="button" id="edFindOpen" class="link-btn">Find a high-res icon online…</button>
+          <div id="edLetterOpts" class="sub" hidden>
+            <label class="inline">Color <input id="edColor" type="color"></label>
+          </div>
+          <div id="edImageOpts" class="sub" hidden>
+            <button type="button" id="edUpload" class="btn">Choose file…</button>
+            <input id="edFile" type="file" accept="image/*" hidden>
+            <input id="edImgUrl" type="text" placeholder="…or paste an image URL">
+          </div>
+          <div id="edCopyRow" class="sub copy-row" hidden>
+            <span id="edCopyNote" class="muted"></span>
+            <button type="button" id="edCopy" class="btn">Save a copy…</button>
+          </div>
+          <div id="edFind" class="find" hidden>
+            <div class="find-bar">
+              <input id="edFindQ" type="text" placeholder="Search icons, e.g. proxmox" aria-label="Search icons">
+              <button type="button" id="edFindGo" class="btn">Search</button>
+            </div>
+            <p id="edFindStatus" class="hint"></p>
+            <div id="edFindResults" class="find-results"></div>
+          </div>
+        </div>
+        <div class="ed-preview"><div id="edPreview"></div></div>
+      </div>
+      <div class="actions">
+        <button type="button" id="edDelete" class="btn danger">Delete</button>
+        <button type="button" id="edDuplicate" class="btn" title="Put a copy of this tile next to it, then edit the copy">Duplicate</button>
+        <span class="spacer"></span>
+        <button value="cancel" class="btn" formnovalidate>Cancel</button>
+        <button value="save" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A group of shortcuts, opened over the page. -->
+  <dialog id="folderPanel" class="folder-panel" aria-labelledby="folderName">
+    <input id="folderName" class="folder-name" type="text" spellcheck="false" autocomplete="off" aria-label="Group name" title="Rename the group">
+    <div id="folderGrid" class="folder-grid"></div>
+  </dialog>
+
+  <!-- Settings: a search box, the sections as tabs down the left, and cards of settings (as in Play Nice). -->
+  <dialog id="settings" aria-labelledby="settingsTitle">
+    <form id="settingsForm" method="dialog">
+      <header class="set-head">
+        <h2 id="settingsTitle">Settings</h2>
+        <div class="set-search" id="setSearchBox">
+          <svg class="set-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input type="search" id="setSearch" autocomplete="off" spellcheck="false" placeholder="Search settings" aria-label="Search settings"
+            role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="setSearchResults">
+          <ul class="set-search-results" id="setSearchResults" role="listbox" aria-label="Matching settings" hidden></ul>
+        </div>
+        <button value="close" class="btn primary">Done</button>
+      </header>
+
+      <div class="set-body">
+        <nav class="set-tabs" id="setTabs" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
+          <button type="button" class="set-tab" role="tab" id="st-layout" data-tab="layout" aria-controls="sp-layout"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Layout</span></button>
+          <button type="button" class="set-tab" role="tab" id="st-look" data-tab="look" aria-controls="sp-look"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="15.5" cy="10" r="1.2"/><path d="M12 21a3 3 0 0 1 0-6h1.5a2 2 0 0 0 0-4"/></svg><span>Appearance</span></button>
+          <button type="button" class="set-tab" role="tab" id="st-clock" data-tab="clock" aria-controls="sp-clock"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Clock and weather</span></button>
+          <button type="button" class="set-tab" role="tab" id="st-cats" data-tab="cats" aria-controls="sp-cats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Categories</span></button>
+          <button type="button" class="set-tab" role="tab" id="st-bg" data-tab="bg" aria-controls="sp-bg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.5"/><path d="m21 16-5-5-9 9"/></svg><span>Background</span></button>
+          <button type="button" class="set-tab" role="tab" id="st-search" data-tab="search" aria-controls="sp-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Search</span></button>
+          <button type="button" class="set-tab" role="tab" id="st-news" data-tab="news" aria-controls="sp-news"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2h-1"/><path d="M8 9h5M8 13h5M8 16h3"/></svg><span>News and Docs</span></button>
+          <button type="button" class="set-tab" role="tab" id="st-sync" data-tab="sync" aria-controls="sp-sync"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 20v-4h-4"/></svg><span>Sync and backup</span></button>
+        </nav>
+
+        <div class="set-panels" id="setPanels">
+          <!-- Layout -->
+          <div class="set-panel" id="sp-layout" role="tabpanel" aria-labelledby="st-layout">
+            <section class="card">
+              <h3>Shortcuts</h3>
+              <label class="set">
+                <span class="set-text"><strong>Icons per row</strong><span class="muted">How many shortcut tiles fit across, from 3 to 16.</span></span>
+                <input id="setCols" type="number" min="3" max="16">
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Icon size</strong><span class="muted">The size of each shortcut tile.</span></span>
+                <select id="setSize"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Open shortcuts in a new tab</strong><span class="muted">Off, a shortcut opens in place of Square One.</span></span>
+                <span class="switch"><input id="setNewTab" type="checkbox"><span></span></span>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Keep the top row in view</strong><span class="muted">The clock, weather and search stay at the top when you scroll down to the news.</span></span>
+                <span class="switch"><input id="setDockTop" type="checkbox"><span></span></span>
+              </label>
+              <div class="set" id="iconCopyRow" hidden>
+                <span class="set-text"><strong>Icons that load from the web</strong><span class="muted" id="iconCopyNote"></span></span>
+                <span class="set-btns">
+                  <button type="button" id="iconCopyQuiet" class="btn">Don't remind me</button>
+                  <button type="button" id="iconCopyBtn" class="btn">Save copies…</button>
+                </span>
+              </div>
+              <div class="set" id="footerTipRow" hidden>
+                <span class="set-text"><strong>The browser's footer</strong><span class="muted">Show the tip on hiding the browser's own footer on the new tab page again.</span></span>
+                <button type="button" id="footerTipAgain" class="btn">Show the tip</button>
+              </div>
+            </section>
+          </div>
+
+          <!-- Appearance -->
+          <div class="set-panel" id="sp-look" role="tabpanel" aria-labelledby="st-look">
+            <section class="card">
+              <h3>Appearance</h3>
+              <label class="set">
+                <span class="set-text"><strong>Theme</strong><span class="muted">"Match system" follows your computer's light or dark mode.</span></span>
+                <select id="setTheme"><option value="auto">Match system</option><option value="light">Light</option><option value="dark">Dark</option></select>
+              </label>
+              <div class="set">
+                <span class="set-text"><strong>Accent color</strong><span class="muted">The highlight color of buttons, outlines, switches and chosen options. The last circle picks any color.</span></span>
+                <div class="swatches" id="accentSwatches" role="radiogroup" aria-label="Accent color">
+                  <label class="swatch custom" title="Any color"><input id="setAccent" type="color" aria-label="Custom accent color"></label>
+                </div>
+              </div>
+              <label class="set">
+                <span class="set-text"><strong>Page color</strong><span class="muted">Shows behind the tiles when no background image is set. It's also the solid color under Background.</span></span>
+                <input id="setPageColor" type="color">
+              </label>
+              <div class="set">
+                <span class="set-text"><strong>Tab icon</strong><span class="muted">The icon on Square One's browser tab.</span></span>
+                <div id="setIcon" class="app-icons" role="radiogroup" aria-label="Tab icon"></div>
+              </div>
+              <div class="set">
+                <span class="set-text"><strong>Reset colors</strong><span class="muted">Back to the standard accent and page colors, and white text on background images.</span></span>
+                <button type="button" id="colorReset" class="btn">Reset colors</button>
+              </div>
+            </section>
+          </div>
+
+          <!-- Clock and weather -->
+          <div class="set-panel" id="sp-clock" role="tabpanel" aria-labelledby="st-clock">
+            <section class="card">
+              <h3>Clock</h3>
+              <label class="set">
+                <span class="set-text"><strong>Show the clock</strong><span class="muted">Click it for a countdown timer, a stopwatch and an alarm clock.</span></span>
+                <span class="switch"><input id="setClock" type="checkbox"><span></span></span>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>24-hour clock</strong><span class="muted">Show 14:30 instead of 2:30.</span></span>
+                <span class="switch"><input id="set24" type="checkbox"><span></span></span>
+              </label>
+              <div class="set">
+                <label class="set-text" for="setTimerTone"><strong>Timer and alarm sound</strong><span class="muted">Plays when the timer ends or the alarm goes off. Test plays it for a few seconds.</span></label>
+                <span class="set-ctl"><select id="setTimerTone"></select><button type="button" id="timerTest" class="btn">Test</button></span>
+              </div>
+              <label class="set">
+                <span class="set-text"><strong>Ring for</strong><span class="muted">How long the sound keeps going.</span></span>
+                <select id="setTimerRing"><option value="0">Once</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="600">Until I stop it (up to 10 minutes)</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Volume</strong><span class="muted">How loud the timer and alarm ring.</span></span>
+                <input id="setTimerVol" type="range" min="5" max="100" step="5">
+              </label>
+            </section>
+            <section class="card">
+              <h3>Weather</h3>
+              <label class="set">
+                <span class="set-text"><strong>Show local weather</strong><span class="muted">Top right of the page.</span></span>
+                <span class="switch"><input id="setWeather" type="checkbox"><span></span></span>
+              </label>
+              <div class="set">
+                <label class="set-text" for="wLoc"><strong>Location</strong><span class="muted" id="wCurrent"></span></label>
+                <span class="set-ctl"><input id="wLoc" type="text" placeholder="City or ZIP code"><button type="button" id="wFind" class="btn">Find</button></span>
+              </div>
+              <div id="wResults" class="w-results"></div>
+              <label class="set">
+                <span class="set-text"><strong>Units</strong><span class="muted">Fahrenheit or Celsius.</span></span>
+                <select id="setUnits"><option value="f">°F</option><option value="c">°C</option></select>
+              </label>
+            </section>
+          </div>
+
+          <!-- Categories -->
+          <div class="set-panel" id="sp-cats" role="tabpanel" aria-labelledby="st-cats">
+            <section class="card">
+              <h3>Categories</h3>
+              <label class="set">
+                <span class="set-text"><strong>Group shortcuts into categories</strong><span class="muted">The first time, known sites are filed automatically (Social, Video, Shopping and so on).</span></span>
+                <span class="switch"><input id="setGroup" type="checkbox"><span></span></span>
+              </label>
+              <div id="groupOpts">
+                <label class="set">
+                  <span class="set-text"><strong>Sections</strong><span class="muted">Collapsed sections open when you click their heading.</span></span>
+                  <select id="setGroupMode"><option value="open">Always expanded</option><option value="click">Collapsed until clicked</option></select>
+                </label>
+                <h4>Your categories</h4>
+                <div id="catRows" class="cat-rows"></div>
+                <div class="btn-row">
+                  <button type="button" id="catAdd" class="btn">Add category</button>
+                  <button type="button" id="catAuto" class="btn">Sort uncategorized automatically</button>
+                </div>
+                <p id="catStatus" class="hint"></p>
+                <p class="hint">Drag a tile into another section (onto a tile, empty space, or the heading) to move it there; an Other section appears while you drag. Where you put a tile is kept: sorting automatically never moves it back. The shortcut editor also has a Category menu.</p>
+              </div>
+            </section>
+          </div>
+
+          <!-- Background -->
+          <div class="set-panel" id="sp-bg" role="tabpanel" aria-labelledby="st-bg">
+            <section class="card">
+              <h3>Background</h3>
+              <label class="set">
+                <span class="set-text"><strong>Show</strong><span class="muted">Your images stay saved while a solid color is showing.</span></span>
+                <select id="setBgKind"><option value="images">My images</option><option value="solid">A solid color</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Solid color</strong><span class="muted">The same as the page color under Appearance.</span></span>
+                <input id="setSolidColor" type="color">
+              </label>
+            </section>
+            <section class="card">
+              <h3>My images</h3>
+              <p class="hint">Click a thumbnail to show it now; hover one and click × to remove it.</p>
+              <div id="bgGallery" class="bg-gallery"></div>
+              <p id="bgCount" class="hint"></p>
+              <label class="set">
+                <span class="set-text"><strong>On each new tab</strong><span class="muted">Which of your images a new tab shows.</span></span>
+                <select id="setBgMode">
+                  <option value="random">Show a random image</option>
+                  <option value="order">Show the next image</option>
+                  <option value="off">Keep the same image</option>
+                </select>
+              </label>
+              <div class="set">
+                <span class="set-text"><strong>Add or remove images</strong><span class="muted">Pick several at once from your computer, or find wallpapers on Wallhaven or Pixabay.</span></span>
+                <span class="set-ctl">
+                  <button type="button" id="bgUpload" class="btn">Add images…</button>
+                  <button type="button" id="bgFindBtn" class="btn" aria-expanded="false" aria-controls="bgFind">Find images online…</button>
+                  <button type="button" id="bgRemove" class="btn danger">Remove all</button>
+                </span>
+                <input id="bgFile" type="file" accept="image/*" multiple hidden>
+              </div>
+              <div id="bgFind" class="bg-find" hidden>
+                <div id="bgFindForm" class="row bg-find-bar">
+                  <label class="field">Source
+                    <select id="bgFindSource"><option value="wallhaven">Wallhaven</option><option value="pixabay">Pixabay</option></select>
+                  </label>
+                  <label class="field bg-find-q">Search
+                    <input id="bgFindQ" type="text" placeholder="landscape, forest, aurora…" spellcheck="false">
+                  </label>
+                  <label class="field">Sort
+                    <select id="bgFindSort"></select>
+                  </label>
+                  <button type="button" id="bgFindGo" class="btn primary">Search</button>
+                </div>
+                <div id="bgFindKeyRow" class="row" hidden>
+                  <label class="field bg-find-q">Pixabay API key
+                    <input id="bgFindKey" type="text" spellcheck="false" autocomplete="off" placeholder="Paste your key">
+                  </label>
+                  <p class="hint">Free: sign in at Pixabay and copy the key shown on <a href="https://pixabay.com/api/docs/#api_search_images" target="_blank" rel="noopener">pixabay.com/api/docs</a>.</p>
+                </div>
+                <div id="bgFindTopics" class="bg-find-topics" aria-label="Quick searches"></div>
+                <label class="check"><input id="bgFindArt" type="checkbox"> Art only (leave out photos)</label>
+                <label id="bgFindAnimeRow" class="check"><input id="bgFindAnime" type="checkbox"> Include anime-style art</label>
+                <p id="bgFindStatus" class="hint" role="status"></p>
+                <div id="bgFindResults" class="bg-gallery bg-find-results"></div>
+                <div class="row"><button type="button" id="bgFindMore" class="btn" hidden>More</button></div>
+                <p class="hint">Click a picture to add it to your images; click it again to remove it. It's saved at up to 2560px, like images you add yourself. Pictures come from <a id="bgFindCredit" href="https://wallhaven.cc" target="_blank" rel="noopener">Wallhaven</a> and belong to their artists; the ↗ link opens a picture's page there.</p>
+                <p id="bgFindSizeNote" class="hint" hidden>Pixabay's free API gives pictures up to 1280px wide, so they can look soft on a large screen. The size on each picture is the size you'd get.</p>
+              </div>
+            </section>
+            <section class="card">
+              <h3>Text and effects</h3>
+              <label class="set">
+                <span class="set-text"><strong>Text on background images</strong><span class="muted">The clock, weather, section headings, tile names and the Add tile.</span></span>
+                <select id="setBgText"><option value="light">White (default)</option><option value="dark">Dark</option><option value="custom">Custom color</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Text color</strong><span class="muted">Picking one switches the text to Custom color.</span></span>
+                <input id="setBgTextColor" type="color">
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Text shadow</strong><span class="muted">Helps text stand out on busy pictures.</span></span>
+                <select id="setBgShade"><option value="soft">Soft</option><option value="strong">Strong</option><option value="none">None</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Darken the background</strong><span class="muted">Off at 0. Also darkens the blurred copy behind the news. Not for a solid color.</span></span>
+                <span class="set-ctl"><input id="setBgDarken" type="range" min="0" max="80" step="5"><output id="setBgDarkenOut"></output></span>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Blur the background</strong><span class="muted">Off at 0. Not for a solid color.</span></span>
+                <span class="set-ctl"><input id="setBgBlur" type="range" min="0" max="30" step="1"><output id="setBgBlurOut"></output></span>
+              </label>
+            </section>
+          </div>
+
+          <!-- Search -->
+          <div class="set-panel" id="sp-search" role="tabpanel" aria-labelledby="st-search">
+            <section class="card">
+              <h3>Search box</h3>
+              <label class="set">
+                <span class="set-text"><strong>Engine picker</strong><span class="muted">How you choose which engine a search goes to.</span></span>
+                <select id="setSearchStyle"><option value="tabs">Tabs above the search box (hover to pick)</option><option value="dropdown">Menu inside the search box</option><option value="pill">Search pill only (engine list on hover, to the left)</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Tabs box corners</strong><span class="muted">The shape of the box holding the tabs and the search.</span></span>
+                <select id="setTabsCorners"><option value="bottom">Tight top, round bottom</option><option value="even">Same radius on all four corners</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Clicking a tab</strong><span class="muted">Ctrl-click or middle-click always opens the site.</span></span>
+                <select id="setTabClick"><option value="open">Opens that site (e.g. youtube.com)</option><option value="select">Just selects it for searching</option><option value="twice">Click once to select, again to open it</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>While typing a search</strong><span class="muted">What the tiles do while suggestions show.</span></span>
+                <select id="setSearchTiles"><option value="slide">Slide the tiles down</option><option value="hide">Hide the tiles</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Pick an engine by hovering</strong><span class="muted">The mouse resting on a tab selects that engine.</span></span>
+                <span class="switch"><input id="setHover" type="checkbox"><span></span></span>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Hover delay</strong><span class="muted">How long the mouse rests on a tab before it's selected.</span></span>
+                <span class="set-ctl"><input id="setHoverDelay" type="range" min="0" max="1000" step="50"><output><span id="setHoverDelayVal">400</span> ms</output></span>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Search suggestions</strong><span class="muted">Sends what you type to the selected engine, as the address bar does. No cookies are sent. Works when installed as an extension.</span></span>
+                <span class="switch"><input id="setSuggest" type="checkbox"><span></span></span>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Enter opens the engine's site</strong><span class="muted">Pressing Enter with nothing typed goes to the selected engine's own site.</span></span>
+                <span class="switch"><input id="setEnterSite" type="checkbox"><span></span></span>
+              </label>
+            </section>
+            <section class="card">
+              <h3>Search engines</h3>
+              <p class="hint">Use <code>%s</code> where the search terms go. Type <code>!keyword</code> before a search to use another engine once, for example <code>!y cats</code>. With the search pill only, typing <code>!</code> opens the engine list to pick from, and <kbd>Alt</kbd>+<kbd>↓</kbd> opens it to change the selected engine. The selected engine is the default. Tick <b>Tab</b> to show an engine as a tab. Drag engines to put them in your preferred order.</p>
+              <div id="engineRows" class="engine-rows"></div>
+              <select id="engineAddPick" class="add-engine-pick" aria-label="Add a search engine"></select>
+            </section>
+          </div>
+
+          <!-- News and Docs -->
+          <div class="set-panel" id="sp-news" role="tabpanel" aria-labelledby="st-news">
+            <section class="card">
+              <h3>News</h3>
+              <label class="set">
+                <span class="set-text"><strong>Show news</strong><span class="muted">Below the shortcuts; scroll down to read. Articles come straight from each source's RSS feed, without cookies.</span></span>
+                <span class="switch"><input id="setNews" type="checkbox"><span></span></span>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Open articles in a new tab</strong><span class="muted">Off, an article opens in place of Square One.</span></span>
+                <span class="switch"><input id="setNewsNewTab" type="checkbox"><span></span></span>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Show article pictures</strong><span class="muted">Pictures load from the publishers' sites, which can see your IP address.</span></span>
+                <span class="switch"><input id="setNewsImages" type="checkbox"><span></span></span>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Replace stories I've read</strong><span class="muted">With the next newest from the same source. Read ones move to Read stories at the bottom.</span></span>
+                <span class="switch"><input id="setNewsReplace" type="checkbox"><span></span></span>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Blur the background behind the news</strong><span class="muted">When you scroll down to it.</span></span>
+                <span class="switch"><input id="setNewsBlur" type="checkbox"><span></span></span>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Where the news starts</strong><span class="muted">How much of it peeks up from the bottom of the page.</span></span>
+                <select id="setNewsRise"><option value="half">Half a row above the bottom of the page</option><option value="row15">1 and a half rows above the bottom of the page</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Order</strong><span class="muted">All sources mixed, or each source in its own group.</span></span>
+                <select id="setNewsSort"><option value="newest">Newest first, all sources mixed</option><option value="source">Grouped by source</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Fill rows evenly</strong><span class="muted">When grouped, show fewer articles rather than leave a row half empty.</span></span>
+                <span class="switch"><input id="setNewsFill" type="checkbox"><span></span></span>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Articles per row</strong><span class="muted">Narrow windows show fewer.</span></span>
+                <select id="setNewsCols"><option value="auto">Fit the window</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Most articles per source</strong><span class="muted">The newest ones are kept.</span></span>
+                <select id="setNewsPer"><option value="5">5</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="40">40</option></select>
+              </label>
+              <label class="set">
+                <span class="set-text"><strong>Refresh automatically</strong><span class="muted">The Refresh button above the news checks right away.</span></span>
+                <select id="setNewsRefresh"><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option><option value="120">Every 2 hours</option><option value="360">Every 6 hours</option><option value="0">Only when I click Refresh</option></select>
+              </label>
+            </section>
+            <section class="card">
+              <h3>Your news sources</h3>
+              <div id="feedRows" class="feed-rows"></div>
+              <div class="feed-add">
+                <input id="feedNew" type="text" placeholder="Website, feed address, or a topic (e.g. proxmox)" aria-label="Add a news source">
+                <button type="button" id="feedAdd" class="btn">Add</button>
+              </div>
+              <p id="feedAddStatus" class="hint"></p>
+              <div id="feedChoices" class="feed-choices-box" aria-label="Matching feeds" hidden></div>
+              <p class="hint">A website address lists the feeds the site has (with article counts), and you can search that site for a keyword. Anything else lists matching feeds from Google News, Hacker News and Reddit to choose from. Subreddits work too, like <code>reddit.com/r/homelab</code>, though Reddit sometimes limits how often they can be read.</p>
+            </section>
+            <section class="card popular-card">
+              <h3>Popular sources</h3>
+              <p class="hint">280 well-known feeds in 14 categories, from world news to home repair. Add any with one click; they join your sources above.</p>
+              <input id="popularFilter" class="popular-filter" type="text" placeholder="Search popular sources, e.g. golf, recipes, bbc" aria-label="Search popular sources" autocomplete="off">
+              <div id="popularFeeds" class="popular-feeds"></div>
+            </section>
+            <section class="card">
+              <h3>Google Docs</h3>
+              <label class="set">
+                <span class="set-text"><strong>Show Google Docs</strong><span class="muted">Pinned docs and recent docs from this browser's history, below the shortcuts. Off hides the row; your pins are kept.</span></span>
+                <span class="switch"><input id="setDocs" type="checkbox"><span></span></span>
+              </label>
+            </section>
+          </div>
+
+          <!-- Sync and backup -->
+          <div class="set-panel" id="sp-sync" role="tabpanel" aria-labelledby="st-sync">
+            <section class="card">
+              <h3>Sync and backup</h3>
+              <label class="set">
+                <span class="set-text"><strong>Sync through my browser account</strong><span class="muted">Shortcuts, search engines and settings follow you through Chrome or Brave sync. Images you upload stay on this computer; icons picked with "Find a high-res icon online" sync. <span id="syncStatus"></span></span></span>
+                <span class="switch"><input id="setSync" type="checkbox"><span></span></span>
+              </label>
+              <div class="set">
+                <span class="set-text"><strong>Back up settings</strong><span class="muted">Save everything to a file, or load a file you saved. Loading replaces your current settings.</span></span>
+                <span class="set-ctl">
+                  <button type="button" id="exportBtn" class="btn">Export…</button>
+                  <button type="button" id="importBtn" class="btn">Import…</button>
+                </span>
+                <input id="importFile" type="file" accept="application/json,.json" hidden>
+              </div>
+              <div class="set">
+                <span class="set-text"><strong>Reset everything</strong><span class="muted">Shortcuts, search engines, settings and background images all go back to the defaults. Export first to keep them.</span></span>
+                <button type="button" id="resetBtn" class="btn danger">Reset everything</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="sounds.js"></script>
+  <script src="clockcore.js"></script>
+  <script src="app.js"></script>
+  <script src="settings-ui.js"></script>
+</body>
+</html>
