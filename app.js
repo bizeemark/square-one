@@ -47,7 +47,7 @@
   // Ready-made engines that aren't in a new list, offered under "Add a search engine" in Settings.
   // Each `group` is a heading in that menu.
   const EXTRA_ENGINES = [
-    { id: 'brave', name: 'Brave Search', url: 'https://search.brave.com/search?q=%s', keyword: 'b', tab: true, group: 'Search engines',
+    { id: 'brave', name: 'Brave', url: 'https://search.brave.com/search?q=%s', keyword: 'b', tab: true, group: 'Search engines',
       suggest: 'https://search.brave.com/api/suggest?q=%s' },
     { id: 'bing', name: 'Bing', url: 'https://www.bing.com/search?q=%s', keyword: 'bi', tab: true, group: 'Search engines', suggest: '' },
     { id: 'startpage', name: 'Startpage', url: 'https://www.startpage.com/do/search?q=%s', keyword: 'sp', tab: true, group: 'Search engines',
@@ -103,8 +103,10 @@
     { id: 'chewy', name: 'Chewy', url: 'https://www.chewy.com/s?query=%s', keyword: 'ch', tab: true, group: 'Shopping', suggest: '' },
     { id: 'camel', name: 'CamelCamelCamel', url: 'https://camelcamelcamel.com/search?sq=%s', keyword: 'ccc', tab: true, group: 'Shopping', suggest: '' },
   ];
+  // Engine names drop a closing "Search" ("Brave Search" is "Brave"), so the box doesn't say "Search Brave Search".
+  const engineName = (name) => String(name || '').trim().replace(/\s+search$/i, '');
   // Every ready-made engine, for filling in details (suggestions, icons) on saved copies.
-  const BUILTIN_ENGINES = [...DEFAULT_ENGINES, ...EXTRA_ENGINES];
+  const BUILTIN_ENGINES = [...DEFAULT_ENGINES, ...EXTRA_ENGINES].map((e) => ({ ...e, name: engineName(e.name) }));
   const builtinEngine = (id) => BUILTIN_ENGINES.find((x) => x.id === id);
 
   // Built-in engines added in later versions are appended to a saved list, unless the user already had them or removed them.
@@ -112,15 +114,17 @@
   function addNewBuiltinEngines(engines, seen) {
     const out = [...engines];
     for (const def of DEFAULT_ENGINES) {
-      if (!seen.includes(def.id) && !out.some((e) => e.id === def.id)) out.push({ ...def });
+      if (!seen.includes(def.id) && !out.some((e) => e.id === def.id)) out.push({ ...builtinEngine(def.id) });
     }
     return out;
   }
 
-  // Saved engines from before a built-in icon existed get that icon too (unless the user picked their own).
-  function withSharedEngineIcon(e) {
+  // Brings a saved engine up to date. Ones from before a built-in icon existed get that icon (unless the
+  // user picked their own), and names follow engineName.
+  function updateSavedEngine(e) {
     const def = builtinEngine(e.id);
-    return def && def.icon && (!e.icon || e.icon.type === 'auto') ? { ...e, icon: { ...def.icon } } : e;
+    const icon = def && def.icon && (!e.icon || e.icon.type === 'auto') ? { icon: { ...def.icon } } : {};
+    return { ...e, name: engineName(e.name), ...icon };
   }
 
   // News sources: RSS or Atom feeds. These hosts are in manifest.json host_permissions;
@@ -471,7 +475,7 @@
     return {
       version: 1,
       shortcuts: SEED.map(([title, url, src]) => ({ id: uid(), title, url, icon: src ? { type: 'image', src } : { type: 'auto' } })),
-      engines: DEFAULT_ENGINES.map((e) => ({ ...e })),
+      engines: DEFAULT_ENGINES.map((e) => ({ ...builtinEngine(e.id) })),
       categories: [], // [{ id, name }]; a shortcut's `cat` is one of these ids (none = "Other")
       customEngines: [], // engines you created by hand; they stay in the Add menu
       defaultEngine: 'google',
@@ -537,10 +541,10 @@
       engines: Array.isArray(d.engines) && d.engines.length
         ? addNewBuiltinEngines(d.engines.map((e) => {
           const def = builtinEngine(e.id);
-          return withSharedEngineIcon({ tab: true, suggest: '', ...(def ? { tab: def.tab, suggest: def.suggest } : {}), ...e });
+          return updateSavedEngine({ tab: true, suggest: '', ...(def ? { tab: def.tab, suggest: def.suggest } : {}), ...e });
         }), Array.isArray(d.builtinSeen) ? d.builtinSeen : LEGACY_ENGINE_IDS)
         : base.engines,
-      customEngines: Array.isArray(d.customEngines) ? d.customEngines : [],
+      customEngines: Array.isArray(d.customEngines) ? d.customEngines.map((e) => ({ ...e, name: engineName(e.name) })) : [],
       builtinSeen: DEFAULT_ENGINES.map((e) => e.id),
     };
     // Which image the last tab showed now has its own key (BG_LAST_KEY), so picking one doesn't rewrite all this.
@@ -672,7 +676,7 @@
     if (Array.isArray(get('engines')) && get('engines').length) {
       st.engines = get('engines').map((e) => {
         const old = st.engines.find((x) => x.id === e.id);
-        return withSharedEngineIcon(old && old.url === e.url && old.iconCache ? { ...e, iconCache: old.iconCache } : e);
+        return updateSavedEngine(old && old.url === e.url && old.iconCache ? { ...e, iconCache: old.iconCache } : e);
       });
     }
     if (get('default')) st.defaultEngine = get('default');
@@ -4999,7 +5003,10 @@
         inp.value = e[prop] || '';
         inp.addEventListener('change', () => {
           e[prop] = prop === 'keyword' ? inp.value.trim().replace(/^!/, '') : inp.value.trim();
-          if (prop === 'name') sumName.textContent = e.name || 'Untitled';
+          if (prop === 'name') {
+            e.name = inp.value = engineName(e.name);
+            sumName.textContent = e.name || 'Untitled';
+          }
           if (prop === 'keyword') sumKw.textContent = e.keyword ? '!' + e.keyword : '';
           if (prop === 'url') delete e.iconCache;
           if (prop === 'suggest' && e.suggest) requestHostAccess(e.suggest);
